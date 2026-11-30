@@ -1,0 +1,44 @@
+name: Mantener despierta la app CCR
+
+on:
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+
+jobs:
+  despertar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Instalar navegador
+        run: npm i playwright@1 && npx playwright install --with-deps chromium
+      - name: Visitar las apps
+        env:
+          APPS: "https://romeriacc.streamlit.app/"
+        run: |
+          cat > visitar.js <<'JS'
+          const { chromium } = require('playwright');
+          (async () => {
+            const b = await chromium.launch();
+            for (const url of process.env.APPS.split(/\s+/).filter(Boolean)) {
+              const p = await b.newPage();
+              try {
+                await p.goto(url, { waitUntil: 'domcontentloaded', timeout: 90000 });
+                await p.waitForTimeout(8000);
+                const btn = p.getByRole('button', { name: /get this app back up/i });
+                if (await btn.count()) {
+                  await btn.first().click();
+                  console.log('Despertando', url);
+                  await p.waitForTimeout(90000);
+                } else {
+                  console.log('Despierta', url);
+                }
+              } catch (e) { console.log('Error', url, e.message); }
+              await p.close();
+            }
+            await b.close();
+          })();
+          JS
+          node visitar.js
